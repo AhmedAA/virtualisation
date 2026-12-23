@@ -1,6 +1,6 @@
 # Coding agent images
 
-One shared `base` stage supports three separate build targets: `pi`, `opencode`, and `goose`.
+One shared `base` stage supports three separate build targets: `pi` and `goose`.
 Each resulting image installs only its selected agent. The base includes a non-root `agent`
 user, nono, shared CLI tools, and zsh.
 Builds require access to the upstream installers and package registries in `Containerfile`.
@@ -11,9 +11,6 @@ Run these commands from this directory:
 
 ```sh
 podman build --target pi -t coding-agent:pi .
-podman build --target opencode -t coding-agent:opencode .
-podman build --target opencode --build-arg OPENCODE_MODELS=local \
-  -t coding-agent:opencode-local .
 podman build --target goose -t coding-agent:goose-local .
 podman build --target goose --build-arg GOOSE_MODELS=marketplace \
   -t coding-agent:goose-marketplace .
@@ -33,7 +30,7 @@ podman build --target pi --build-arg PI_MODELS=marketplace \
   --build-arg PI_WORKFLOW=single-agent -t coding-agent:pi-marketplace .
 ```
 
-Model choices: `local`, `marketplace`. Workflow choices: `multi-agent`, `single-agent`.
+Model choices: `local`. Workflow choices: `multi-agent`, `single-agent`.
 Invalid values fail the build. The choice selects Pi's `models.json` and matching
 nono policy together. Shared Pi settings and extension bundles are copied once;
 editable extension sources and tests are not included in the final image.
@@ -52,26 +49,6 @@ container**. On Linux, add `--network host` to `podman run` if those servers
 bind only to the host's loopback interface. The multi-agent workflow needs
 `subagents_enable`, so do not start it with `--exclude-tools subagents_enable`.
 
-### OpenCode
-
-`OPENCODE_MODELS=marketplace` is the default. `OPENCODE_MODELS=local` selects
-Qwen 3.5 at `127.0.0.1:11434` as the default model, and also makes Ministral
-at `127.0.0.1:11435` available. The local endpoints must speak the OpenAI-
-compatible API and support tool calling. For host-bound loopback servers on
-Linux, add `--network host` to the `podman run` command.
-
-```sh
-podman run -it --name oc -v "$PWD/../my-project:/home/agent/dev" \
-  coding-agent:opencode
-# Inside the container:
-cd ~/dev
-opencode-sandbox
-```
-
-Use `coding-agent:opencode-local` instead for local models. `opencode-sandbox`
-loads the selected environment, bypasses inherited HTTP proxies for loopback
-models, and runs OpenCode under nono. For local models it supplies a non-secret
-dummy key. Invoking `opencode` directly skips that setup and nono isolation.
 
 ### Goose CLI
 
@@ -117,9 +94,7 @@ the settings.
 - `config/`: common shell configuration and a small shared build script.
 - `agents/pi/`: Pi workflows, settings, extension bundles, models, nono policies,
   and agent-specific build scripts.
-- `agents/opencode/`: local and Marketplace OpenCode configurations, nono
-  policies, build scripts, and the `opencode-sandbox` launcher.
-- `agents/goose/`: local and Marketplace Goose settings, nono policies, and the
+- `agents/goose/`: local Goose settings, nono policies, and the
   `goose-sandbox` launcher.
 
 To add another agent, create `agents/<name>/` and a `FROM base AS <name>` target.

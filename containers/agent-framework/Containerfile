@@ -1,4 +1,4 @@
-# Build one agent at a time: --target pi, --target opencode, or --target goose.
+# Build one agent at a time: --target pi or --target goose.
 FROM debian:testing-slim AS base
 
 ENV TZ=Europe/Copenhagen
@@ -102,42 +102,6 @@ COPY --chown=agent:agent --from=pi-config \
     /home/agent/.config/nono/profiles/pi.json
 COPY --chown=agent:agent agents/pi/setup.zsh /tmp/setup-pi.zsh
 RUN /bin/zsh /tmp/setup-pi.zsh && rm /tmp/setup-pi.zsh
-ENTRYPOINT ["/bin/zsh"]
-
-# Build-time selection keeps the other provider and sandbox policy out of the image.
-FROM base AS opencode-config
-ARG OPENCODE_MODELS=marketplace
-
-COPY --chown=agent:agent agents/opencode/config /opt/opencode/config
-COPY --chown=agent:agent agents/opencode/nono /opt/opencode/nono
-COPY --chown=agent:agent agents/opencode/models /opt/opencode/models
-
-RUN set -eu; \
-    case "$OPENCODE_MODELS" in \
-        local|marketplace) ;; \
-        *) echo "Invalid OPENCODE_MODELS: $OPENCODE_MODELS" >&2; exit 1 ;; \
-    esac; \
-    mkdir -p "$HOME/.config/opencode" "$HOME/.config/nono/profiles"; \
-    cp "/opt/opencode/config/$OPENCODE_MODELS.json" \
-        "$HOME/.config/opencode/opencode.json"; \
-    cp "/opt/opencode/nono/$OPENCODE_MODELS.json" \
-        "$HOME/.config/nono/profiles/opencode.json"; \
-    cp "/opt/opencode/models/$OPENCODE_MODELS.sh" \
-        "$HOME/.config/opencode/model.sh"
-
-FROM base AS opencode
-
-COPY --chown=agent:agent agents/opencode/install.zsh /tmp/install-opencode.zsh
-RUN /bin/zsh /tmp/install-opencode.zsh && rm /tmp/install-opencode.zsh
-COPY --chown=agent:agent --from=opencode-config \
-    /home/agent/.config/opencode /home/agent/.config/opencode
-COPY --chown=agent:agent --from=opencode-config \
-    /home/agent/.config/nono/profiles/opencode.json \
-    /home/agent/.config/nono/profiles/opencode.json
-COPY --chown=agent:agent --chmod=755 \
-    agents/opencode/opencode-sandbox /home/agent/.local/bin/opencode-sandbox
-COPY --chown=agent:agent agents/opencode/setup.zsh /tmp/setup-opencode.zsh
-RUN /bin/zsh /tmp/setup-opencode.zsh && rm /tmp/setup-opencode.zsh
 ENTRYPOINT ["/bin/zsh"]
 
 # Goose's alternate model configuration stays in this intermediate stage.
