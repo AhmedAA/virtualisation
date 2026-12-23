@@ -3,13 +3,28 @@
     "llamacpp-engineering": {
       "baseUrl": "http://127.0.0.1:11434/v1",
       "api": "openai-completions",
-      "apiKey": "sk-dummy",
+      "apiKey": "local",
       "models": [
         {
-          "id": "qwen3.5",
-          "name": "Qwen 3.5 9B Instruct",
+          "id": "bonsai-27b",
+          "name": "Ternary Bonsai 2.5 27B (Q2_0)",
+          "reasoning": true,
+          "input": ["text"],
           "contextWindow": 32768,
-          "maxTokens": 8192
+          "maxTokens": 16384,
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "compat": {
+            "supportsDeveloperRole": false,
+            "supportsStore": false,
+            "supportsUsageInStreaming": true,
+            "maxTokensField": "max_tokens",
+            "thinkingFormat": "qwen-chat-template"
+          }
         }
       ]
     },
