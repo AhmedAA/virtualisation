@@ -1,6 +1,6 @@
 # Coding agent images
 
-One shared `base` stage supports three separate build targets: `pi` and `goose`.
+One shared `base` stage supports three separate build targets: `pi`, `goose`, and `omp`.
 Each resulting image installs only its selected agent. The base includes a non-root `agent`
 user, nono, shared CLI tools, and zsh.
 Builds require access to the upstream installers and package registries in `Containerfile`.
@@ -14,6 +14,7 @@ podman build --target pi -t coding-agent:pi .
 podman build --target goose -t coding-agent:goose-local .
 podman build --target goose --build-arg GOOSE_MODELS=marketplace \
   -t coding-agent:goose-marketplace .
+podman build --target omp -t coding-agent:omp .
 ```
 
 Docker also works: use `docker build -f Containerfile` instead of `podman build`.
@@ -32,7 +33,9 @@ podman build --target pi --build-arg PI_MODELS=marketplace \
 
 Model choices: `local`. Workflow choices: `multi-agent`, `single-agent`.
 Invalid values fail the build. The choice selects Pi's `models.json` and matching
-nono policy together. Shared Pi settings and extension bundles are copied once;
+nono policy together. With `PI_WORKFLOW=multi-agent`, prompts and skills come
+from the shared pool in `agents/shared/`; single-agent builds use pi's own
+copies. Shared Pi settings and extension bundles are copied once;
 editable extension sources and tests are not included in the final image.
 `pi-subagents` is installed only for the multi-agent workflow; `pi-web-access`
 is installed for both.
@@ -77,6 +80,33 @@ direct `goose` calls bypass both. Goose's [provider](https://goose-docs.ai/docs/
 and [configuration](https://goose-docs.ai/docs/guides/config-files/) docs describe
 the settings.
 
+### Oh My Pi (omp)
+
+The omp target installs the standalone `omp` CLI (a pi fork) via the official
+binary installer (`curl -fsSL https://omp.sh/install | sh -s -- --binary`) —
+unpinned, so each build gets the latest release. The binary lands at
+`~/.local/bin/omp`. `OMP_MODELS=local` (default and currently the only choice) copies the shared
+models file from `agents/shared/` (`local.json`) to `~/.omp/agent/models.json`; omp
+migrates it to `models.yml` on first run. The matching nono policy is installed
+as `~/.config/nono/profiles/omp.json`. omp also ships the shared prompts, skills,
+and extensions from `agents/shared/` (the same content as pi's multi-agent
+workflow), installed into `~/.omp/agent/{prompts,skills,extensions}`. Note that
+omp's state lives in `~/.omp` (not `~/.pi`), so there is nothing to mount for
+config persistence unless you want sessions preserved.
+
+```sh
+podman build --target omp -t coding-agent:omp .
+podman run -it --name omp --network host \
+  -v "$PWD/../my-project:/home/agent/dev" coding-agent:omp
+# Inside the container:
+cd ~/dev
+nono run --profile omp -- env -u NO_PROXY -u no_proxy omp
+```
+
+As with pi, the local model servers use `127.0.0.1:11434` and `127.0.0.1:11435`
+inside the container; add `--network host` on Linux if those servers bind only
+to the host's loopback interface.
+
 ## Build and security notes
 
 - The base retains the existing shared toolchain and passwordless `sudo`.
@@ -94,8 +124,14 @@ the settings.
 - `config/`: common shell configuration and a small shared build script.
 - `agents/pi/`: Pi workflows, settings, extension bundles, models, nono policies,
   and agent-specific build scripts.
+- `agents/shared/`: shared extensions, prompts, skills, and models consumed by
+  both the pi multi-agent and omp builds; pi single-agent keeps its own prompts
+  and skills. The models file (`local.json`) is copied to each agent's personal
+  config on install.
 - `agents/goose/`: local Goose settings, nono policies, and the
   `goose-sandbox` launcher.
+- `agents/omp/`: local omp models, nono policies, and the omp install/setup
+  build scripts.
 
 To add another agent, create `agents/<name>/` and a `FROM base AS <name>` target.
 Install only that agent there, copy its config, and document its build and

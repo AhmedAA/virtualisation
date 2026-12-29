@@ -1,14 +1,16 @@
-# Build one agent at a time: --target pi or --target goose.
+# Build one agent at a time: --target pi, --target goose or --target omp.
 FROM debian:testing-slim AS base
 
 ENV TZ=Europe/Copenhagen
 ENV HOME=/home/agent
 
-RUN apt-get update && \
+RUN apt-get update && apt-get dist-upgrade -y --no-install-recommends && \
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
         adduser atool bat ca-certificates curl eza fd-find fzf git gpg \
-        httpie nano ranger ripgrep starship sudo tar unzip ueberzug wget \
+        httpie nano ranger ripgrep sudo tar unzip ueberzug wget \
         zoxide zsh && \
+    apt-get autopurge -y && \
+    apt-get clean && \
     rm -rf /var/lib/apt/lists/*
 
 RUN adduser --disabled-password --gecos '' agent && \
@@ -49,6 +51,7 @@ RUN set -eu; \
     rm /tmp/cargo-binstall.sh; \
     "$HOME/.cargo/bin/cargo-binstall" -y zellij; \
     "$HOME/.cargo/bin/cargo-binstall" -y --git https://github.com/rtk-ai/rtk rtk; \
+    "$HOME/.cargo/bin/cargo-binstall" -y starship --locked; \
     rm -rf "$HOME/.cargo/registry" "$HOME/.cargo/git" \
         "$HOME/.rustup/downloads" "$HOME/.rustup/tmp" "$HOME/.cache"
 
@@ -63,16 +66,13 @@ ARG PI_WORKFLOW=multi-agent
 
 COPY --chown=agent:agent agents/pi/config/multi-agent /opt/pi/multi-agent
 COPY --chown=agent:agent agents/pi/config/single-agent /opt/pi/single-agent
-COPY --chown=agent:agent agents/pi/models /opt/pi/models
+COPY --chown=agent:agent agents/shared/models /opt/shared/models
 COPY --chown=agent:agent agents/pi/nono /opt/pi/nono
 COPY --chown=agent:agent agents/pi/config/settings.json /opt/pi/settings.json
 COPY --chown=agent:agent agents/pi/config/themes /opt/pi/themes
-# Generated bundles only; extension development sources remain in the repository.
-COPY --chown=agent:agent \
-    agents/pi/config/extensions/pi-file-viewer/index.ts \
-    agents/pi/config/extensions/pi-file-viewer/viewer.mjs \
-    agents/pi/config/extensions/pi-file-viewer/viewer.d.mts \
-    /opt/pi/extensions/pi-file-viewer/
+COPY --chown=agent:agent agents/shared/extensions /opt/shared/extensions
+COPY --chown=agent:agent agents/shared/prompts /opt/shared/prompts
+COPY --chown=agent:agent agents/shared/skills /opt/shared/skills
 
 RUN set -eu; \
     case "$PI_MODELS" in \
@@ -85,9 +85,13 @@ RUN set -eu; \
     esac; \
     mkdir -p "$HOME/.pi/agent" "$HOME/.config/nono/profiles"; \
     cp -R "/opt/pi/$PI_WORKFLOW/." "$HOME/.pi/agent/"; \
-    cp -R /opt/pi/extensions /opt/pi/themes "$HOME/.pi/agent/"; \
+    cp -R /opt/shared/extensions /opt/pi/themes "$HOME/.pi/agent/"; \
+    if [ "$PI_WORKFLOW" = "multi-agent" ]; then \
+        cp -R /opt/shared/prompts/. "$HOME/.pi/agent/prompts"; \
+        cp -R /opt/shared/skills/. "$HOME/.pi/agent/skills"; \
+    fi; \
     cp /opt/pi/settings.json "$HOME/.pi/agent/settings.json"; \
-    cp "/opt/pi/models/$PI_MODELS.json" "$HOME/.pi/agent/models.json"; \
+    cp "/opt/shared/models/$PI_MODELS.json" "$HOME/.pi/agent/models.json"; \
     cp "/opt/pi/nono/$PI_MODELS.json" "$HOME/.config/nono/profiles/pi.json"
 
 FROM base AS pi
@@ -142,4 +146,39 @@ RUN set -eu; \
     rm -rf "$HOME/.cache" "$HOME/.npm/_cacache" \
         "$HOME/.cargo/registry" "$HOME/.nvm/.cache" "$HOME/.zsh_history"; \
     find "$HOME" -maxdepth 1 -name '.zcompdump*' -delete
+ENTRYPOINT ["/bin/zsh"]
+
+# omp's model configuration stays in this intermediate stage.
+FROM base AS omp-config
+ARG OMP_MODELS=local
+
+COPY --chown=agent:agent agents/shared/models /opt/shared/models
+COPY --chown=agent:agent agents/omp/nono /opt/omp/nono
+COPY --chown=agent:agent agents/shared/extensions /opt/omp/shared/extensions
+COPY --chown=agent:agent agents/shared/prompts /opt/omp/shared/prompts
+COPY --chown=agent:agent agents/shared/skills /opt/omp/shared/skills
+RUN set -eu; \
+    case "$OMP_MODELS" in \
+        local) ;; \
+        *) echo "Invalid OMP_MODELS: $OMP_MODELS" >&2; exit 1 ;; \
+    esac; \
+    mkdir -p "$HOME/.omp/agent/prompts" "$HOME/.omp/agent/skills" \
+        "$HOME/.omp/agent/extensions" "$HOME/.config/nono/profiles"; \
+    cp -R /opt/omp/shared/extensions/. "$HOME/.omp/agent/extensions"; \
+    cp -R /opt/omp/shared/prompts/. "$HOME/.omp/agent/prompts"; \
+    cp -R /opt/omp/shared/skills/. "$HOME/.omp/agent/skills"; \
+    cp "/opt/shared/models/$OMP_MODELS.json" "$HOME/.omp/agent/models.json"; \
+    cp "/opt/omp/nono/$OMP_MODELS.json" "$HOME/.config/nono/profiles/omp.json"
+
+FROM base AS omp
+
+COPY --chown=agent:agent agents/omp/install.zsh /tmp/install-omp.zsh
+RUN /bin/zsh /tmp/install-omp.zsh && rm /tmp/install-omp.zsh
+COPY --chown=agent:agent --from=omp-config \
+    /home/agent/.omp/agent /home/agent/.omp/agent
+COPY --chown=agent:agent --from=omp-config \
+    /home/agent/.config/nono/profiles/omp.json \
+    /home/agent/.config/nono/profiles/omp.json
+COPY --chown=agent:agent agents/omp/setup.zsh /tmp/setup-omp.zsh
+RUN /bin/zsh /tmp/setup-omp.zsh && rm /tmp/setup-omp.zsh
 ENTRYPOINT ["/bin/zsh"]

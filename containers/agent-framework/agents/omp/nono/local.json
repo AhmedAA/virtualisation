@@ -1,0 +1,35 @@
+{
+  "meta": {
+    "name": "omp"
+  },
+  "filesystem": {
+    "allow": [
+      "~/.omp"
+    ],
+    "read": [
+      "~/.cargo/bin/rtk",
+      "~/.nvm/versions/node",
+      "~/.local/bin/omp"
+    ]
+  },
+  "network": {
+    "block": false,
+    "allow_http2": false,
+    "allow_domain": [
+      "127.0.0.1",
+      "github.com",
+      "*.github.com",
+      "api.exa.ai"
+    ],
+    "connect_port": [
+      11434,
+      11435,
+      443,
+      80
+    ],
+    "no_proxy": []
+  },
+  "workdir": {
+    "access": "readwrite"
+  }
+}

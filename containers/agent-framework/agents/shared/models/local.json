@@ -6,6 +6,27 @@
       "apiKey": "local",
       "models": [
         {
+          "id": "ornith-9b",
+          "name": "Ornith 1.5 9B (Q6_K)",
+          "reasoning": true,
+          "input": ["text"],
+          "contextWindow": 32768,
+          "maxTokens": 16384,
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "compat": {
+            "supportsDeveloperRole": false,
+            "supportsStore": false,
+            "supportsUsageInStreaming": true,
+            "maxTokensField": "max_tokens",
+            "thinkingFormat": "qwen-chat-template"
+          }
+        },
+        {
           "id": "bonsai-27b",
           "name": "Ternary Bonsai 2.5 27B (Q2_0)",
           "reasoning": true,
@@ -23,7 +44,7 @@
             "supportsStore": false,
             "supportsUsageInStreaming": true,
             "maxTokensField": "max_tokens",
-            "thinkingFormat": "qwen-chat-template"
+            "thinkingFormat": "openai"
           }
         }
       ]
